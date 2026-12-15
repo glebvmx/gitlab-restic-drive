@@ -1,0 +1,11 @@
+**
+!transport/
+!transport/*.go
+!transport/go.mod
+!transport/go.sum
+!app/
+!app/*.py
+!tests/
+!tests/*.py
+!monitoring/
+!monitoring/*.yml

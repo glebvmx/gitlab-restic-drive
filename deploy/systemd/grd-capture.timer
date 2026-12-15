@@ -1,0 +1,10 @@
+[Unit]
+Description=GitLab Restic Drive capture
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+Persistent=true
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

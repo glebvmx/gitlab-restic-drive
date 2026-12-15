@@ -1,0 +1,14 @@
+[Unit]
+Description=GitLab Restic Drive capture
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/grd capture
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=20h

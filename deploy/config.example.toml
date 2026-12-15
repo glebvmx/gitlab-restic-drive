@@ -1,0 +1,35 @@
+[backup]
+source = "gitlab"
+directory = "/srv/gitlab-dr"
+state = "/var/lib/gitlab-restic-drive"
+metrics = "/var/lib/node_exporter/textfile_collector/grd.prom"
+keep = 3
+reserve_gib = 8
+container = "gitlab"
+# Родительский каталог примонтирован в контейнер как /var/opt/gitlab/backups.
+staging = "/srv/gitlab/backups"
+config = "/srv/gitlab/config"
+age_recipient = "REPLACE_WITH_PUBLIC_AGE_RECIPIENT"
+skip_artifacts = false
+exclude = []
+
+[drive]
+account = "operator@example.org"
+backups = "REPLACE_BACKUPS_ID"
+parent = "REPLACE_GITLAB_ID"
+repository = "REPLACE_RESTIC_ID"
+
+[vault]
+host = "vault.example.org:8200"
+ca = "/etc/gitlab-restic-drive/ca.pem"
+path = "kv/data/example/prod/gitlab-drive"
+
+[vault.reader]
+role = "gitlab-drive-reader"
+cert = "/etc/gitlab-restic-drive/reader.pem"
+key = "/etc/gitlab-restic-drive/reader.key"
+
+[vault.writer]
+role = "gitlab-drive-writer"
+cert = "/etc/gitlab-restic-drive/writer.pem"
+key = "/etc/gitlab-restic-drive/writer.key"

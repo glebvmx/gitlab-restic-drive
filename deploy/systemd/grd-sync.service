@@ -1,0 +1,14 @@
+[Unit]
+Description=GitLab Restic Drive sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/grd sync
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=20h

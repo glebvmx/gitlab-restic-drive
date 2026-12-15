@@ -1,0 +1,35 @@
+name: verify
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Проверка истории на секреты
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner
+      - name: ShellCheck и Docker Compose
+        run: |
+          shellcheck deploy/grd deploy/install.sh
+          docker compose config -q
+      - name: Тесты Go, Python и правил Prometheus
+        run: make test
+      - name: Восстановление при сбое передачи
+        run: make chaos
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: transport/go.sum
+      - name: Зависимости и известные уязвимости
+        working-directory: transport
+        run: |
+          go mod verify
+          go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

@@ -1,0 +1,29 @@
+rule_files: [rules.yml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - {series: grd_headroom_bytes, values: '10x20'}
+      - {series: grd_reserve_bytes, values: '15x20'}
+      - {series: grd_access_success, values: '0x20'}
+      - {series: grd_last_verified_timestamp_seconds, values: '0x20'}
+      - {series: grd_sync_success, values: '1x20'}
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: BackupDiskLow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations: {summary: "Недостаточный запас места для нового архива"}
+      - eval_time: 12m
+        alertname: DriveAccessFailed
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Проверьте Vault, OAuth и доступ к репозиторию"}
+      - eval_time: 12m
+        alertname: BackupStale
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations: {summary: "Нет проверенной копии моложе 26 часов"}
+      - eval_time: 12m
+        alertname: DriveUploadFailed
+        exp_alerts: []
