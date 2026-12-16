@@ -19,6 +19,9 @@ class Drive:
         self.sessions = {}
         self.lock = threading.Lock()
         self.faults = self.probes = self.resumed = self.ranges = 0
+        self.pause_commit = False
+        self.commit_paused = threading.Event()
+        self.resume_response = threading.Event()
 
     def dispatch(self, method, url, headers, data):
         path = urlsplit(url)
@@ -103,15 +106,25 @@ def serve():
             raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
             with drive.lock:
                 status, headers, body = drive.dispatch(self.command, self.path, self.headers, raw)
+                pause = drive.pause_commit and status == 200 and self.command == "PUT"
+                if pause:
+                    drive.pause_commit = False
                 if not isinstance(body, bytes):
                     body = json.dumps(body).encode()
                     headers["Content-Type"] = "application/json"
-            self.send_response(status)
-            for name, value in headers.items():
-                self.send_header(name, value)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            if pause:
+                drive.commit_paused.set()
+                drive.resume_response.wait(60)
+            try:
+                self.send_response(status)
+                for name, value in headers.items():
+                    self.send_header(name, value)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                if not drive.commit_paused.is_set():
+                    raise
 
         do_GET = do_PUT = do_POST = do_DELETE = dispatch
 

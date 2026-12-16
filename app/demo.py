@@ -4,6 +4,8 @@ import json
 import os
 import random
 import secrets
+import signal
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -13,13 +15,13 @@ from emulator import serve
 from repository import Repo, digest, names, require, validate
 
 
-def fixture(work, day):
+def fixture(work, day, payload_mib=18, seed=42):
     root = work / f"203001{day:02}_demo"
     root.mkdir()
     archive = root / names(root)[0]
     with tarfile.open(archive, "w") as tar:
         for name, data in [("backup_information.yml", b"synthetic: true"),
-                           ("repositories/demo.bundle", random.Random(42).randbytes(18 << 20)),
+                           ("repositories/demo.bundle", random.Random(seed).randbytes(payload_mib << 20)),
                            ("db/database.sql", f"SELECT {day};".encode())]:
             info = tarfile.TarInfo(name)
             info.size = len(data)
@@ -29,6 +31,35 @@ def fixture(work, day):
     (root / "SHA256SUMS").write_text("".join(f"{digest(root / f)}  {f}\n"
                                              for f in (*names(root), "config.tar.age")))
     return root
+
+
+def interrupted_backup(repo, drive, root):
+    tag = "gitlab-" + root.name
+    with drive.lock:
+        drive.pause_commit = True
+    files = [str(root / name) for name in names(root)]
+    cmd = repo.args + ["backup", "--host", "demo", "--tag", tag, "--", *files]
+    with subprocess.Popen(cmd, env=repo.env, start_new_session=True,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as proc:
+        try:
+            require(drive.commit_paused.wait(60), "Drive не записал объект перед остановкой")
+        finally:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait(timeout=10)
+            drive.resume_response.set()
+
+    require(not repo.snapshots(tag), "Прерванная копия создала снимок")
+    require(any((repo.state / "intents").iterdir()), "Прерванная копия не оставила запись о выгрузке")
+    repo.run("unlock")
+    record = repo.backup(root, "demo")
+    require([item["id"] for item in repo.snapshots(tag)] == [record["snapshot"]], "Дубликат снимка")
+    require(len({(tuple(obj["parents"]), obj["name"]) for obj in drive.files.values()}) == len(drive.files),
+            "Дубликат объекта Drive после остановки")
+    repo.run("check", "--read-data")
+    print("8. Копия проверена после остановки Restic между записью объекта и ответом Drive")
 
 
 def main(mode):
@@ -77,7 +108,10 @@ def main(mode):
                 print("7. Восстановление с неверной контрольной суммой отклонено")
             else:
                 raise RuntimeError("Подмена осталась незамеченной")
-        print(f"OK | снимков 2 | ошибок 503 {drive.faults} | возобновлений {drive.resumed} | дубликатов 0")
+            third = fixture(work, 3, payload_mib=96, seed=43)
+            interrupted_backup(repo, drive, third)
+        count = len(json.loads(repo.run("snapshots", "--json")))
+        print(f"OK | снимков {count} | ошибок 503 {drive.faults} | возобновлений {drive.resumed} | дубликатов 0")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+test "$#" -eq 1
+cd -- "$1"
+test -f restic-drive-linux-amd64
+test "$(wc -l < SHA256SUMS)" -eq 1
+grep -qxE '[0-9a-f]{64}  restic-drive-linux-amd64' SHA256SUMS
+sha256sum --check --strict SHA256SUMS

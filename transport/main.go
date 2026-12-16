@@ -28,6 +28,9 @@ const (
 	restV2   = "application/vnd.x.restic.rest.v2"
 	folder   = "application/vnd.google-apps.folder"
 	metadata = "id,name,size,mimeType,parents,trashed,shared,sha256Checksum"
+
+	maxStreams   = 5
+	streamWindow = 1 << 20
 )
 
 var (
@@ -54,7 +57,7 @@ type backing struct {
 	foldersMu           sync.Mutex
 	folders             map[string]string
 	objects             sync.Map
-	mutation            [64]sync.Mutex
+	mutations           objectLocks
 	requests            chan struct{}
 	packs               packCache
 	readAhead           bool
@@ -116,7 +119,7 @@ func start() error {
 	b := &backing{api: svc, http: client, root: root, pending: pending,
 		uploadURL: base + "/upload/drive/v3/files",
 		mediaURL:  base + "/drive/v3/files/",
-		folders:   map[string]string{}, requests: make(chan struct{}, 5),
+		folders:   map[string]string{}, requests: make(chan struct{}, maxStreams),
 		readAhead: os.Getenv("GRD_READAHEAD") == "1"}
 	// A private folder by ID is the boundary for every request.
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -126,7 +129,13 @@ func start() error {
 		len(f.Parents) != 1 || f.Parents[0] != parent {
 		return fmt.Errorf("Drive repository folder check failed (HTTP %d)", apiCode(err))
 	}
-	new(http2.Server).ServeConn(stdio{}, &http2.ServeConnOpts{Handler: b})
+	server := &http2.Server{
+		MaxConcurrentStreams:     maxStreams,
+		MaxUploadBufferPerStream: streamWindow,
+		// Unread bodies on other streams must leave room for the active upload.
+		MaxUploadBufferPerConnection: maxStreams * streamWindow,
+	}
+	server.ServeConn(stdio{}, &http2.ServeConnOpts{Handler: b})
 	return nil
 }
 
@@ -442,9 +451,11 @@ func (b *backing) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost || r.Method == http.MethodDelete {
-		guard := &b.mutation[int(name[0])%len(b.mutation)]
-		guard.Lock()
-		defer guard.Unlock()
+		unlock, err := b.mutations.acquire(ctx, parent+"/"+name)
+		if err != nil {
+			return
+		}
+		defer unlock()
 	}
 	var f *drive.File
 	if (r.Method == http.MethodGet || r.Method == http.MethodHead) && kind != "locks" {

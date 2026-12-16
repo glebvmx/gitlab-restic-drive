@@ -3,6 +3,8 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+  release:
+    types: [published]
 permissions:
   contents: read
 jobs:
@@ -18,12 +20,19 @@ jobs:
         run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner
       - name: ShellCheck и Docker Compose
         run: |
-          shellcheck deploy/grd deploy/install.sh
+          shellcheck deploy/grd deploy/install.sh deploy/verify-artifact
           docker compose config -q
       - name: Тесты Go, Python и правил Prometheus
         run: make test
-      - name: Восстановление при сбое передачи
-        run: make chaos
+      - name: Восстановление опубликованным бинарником
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download "$RELEASE_TAG" --dir dist/published --pattern restic-drive-linux-amd64 --pattern SHA256SUMS
+          chmod 755 dist/published/restic-drive-linux-amd64
+          make chaos RELEASE_DIR=dist/published
       - uses: actions/setup-go@v5
         with:
           go-version: stable
