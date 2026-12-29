@@ -1,34 +1,36 @@
-# OAuth 2.0 и Vault HA
+# OAuth 2.0 and Vault HA
+
+**English** · [Русский](security.ru.md)
 
 ## Vault HA
 
-Используйте HTTPS-адрес активного балансировщика, проверяемый внутренним CA. Клиент не следует перенаправлениям. Пример рассчитан на KV v2 по адресу `kv/data/example/prod/gitlab-drive` и вход через `auth/cert/login`. Замените пример единообразно в настройках и политиках.
+Use the HTTPS address of the active load balancer and verify its certificate against your internal CA. The client does not follow redirects. The example uses KV v2 at `kv/data/example/prod/gitlab-drive` and authenticates through `auth/cert/login`. Replace the example values consistently in the configuration and policies.
 
-- Администратор Vault создаёт две политики из файлов `deploy/reader.hcl` и `deploy/writer.hcl`. Имена совпадают с ролями из примера. Привяжите к каждой роли отдельный клиентский сертификат с ClientAuth. Не добавляйте default policy, ограничьте TTL и max TTL значением 120 секунд.
-- Приватный ключ читателя доступен только службе. Монтируйте ключ писателя только на время авторизации. Установите права 0600 и проверьте доверие к CA.
-- В интерфейсе Vault создайте первую версию записи. В поле `client` поместите объект с ключами `client_id` и `client_secret`. В `repository_password` запишите случайный пароль нового репозитория либо сохранённый пароль существующего. После авторизации появится `refresh_token`. Не передавайте значения через командную строку, Git, dotenv и журналы.
-- Убедитесь, что копия Vault и процедура восстановления доступа доступны независимо от этого репозитория. В рабочем процессе секреты передаются дочерним процессам через ограниченное окружение. Системный администратор хоста может их прочитать. Изолируйте узел и исключите сбор окружения диагностическими агентами.
+- The Vault administrator creates two policies from `deploy/reader.hcl` and `deploy/writer.hcl`. The policy names match the role names in the example. Bind a separate client certificate with ClientAuth to each role. Do not attach the default policy. Limit both TTL and max TTL to 120 seconds.
+- Only the service should have access to the reader’s private key. Mount the writer’s key only during authorization. Set permissions to 0600 and verify trust in the CA.
+- Create the first version of the secret in the Vault UI. In `client`, store an object with the keys `client_id` and `client_secret`. In `repository_password`, store a random password for a new repository or the saved password for an existing one. The `refresh_token` field appears after authorization. Keep these values out of the command line, Git, dotenv files and logs.
+- Make sure a Vault backup and the procedure for restoring access are available independently of this repository. During normal operation, the service passes secrets to child processes through a restricted environment. The host administrator can read them. Isolate the host and prevent diagnostic agents from collecting environment variables.
 
-## Google Drive и первое согласие
+## Google Drive and initial consent
 
-Включите Drive API и создайте Desktop OAuth client. Выделите отдельный аккаунт. Создайте в нём три приватные вложенные папки `Backups/GitLab/restic`. Запишите их ID и ожидаемый email в секцию drive. Полный scope `https://www.googleapis.com/auth/drive` нужен этой реализации для заранее созданного репозитория. Разрешение аккаунта шире прикладной проверки папок.
+Enable the Drive API and create a Desktop OAuth client. Use a dedicated account. In that account, create three nested private folders forming the path `Backups/GitLab/restic`. Record their IDs and the expected email address in the drive section. This implementation requires the full `https://www.googleapis.com/auth/drive` scope to access a repository created in advance. The account permissions extend beyond the folders the application checks.
 
-В режиме External / Testing при таком scope [refresh token ограничен семью днями](https://developers.google.com/identity/protocols/oauth2#expiration). Перед постоянной работой проверьте статус публикации, требования Google к restricted scopes и доступ тестовых пользователей. После смены статуса получите новое согласие. Отсутствие срока в ответе Google само по себе не доказывает статус приложения.
+In External / Testing mode, this scope [limits the refresh token lifetime to seven days](https://developers.google.com/identity/protocols/oauth2#expiration). Before putting the service into regular use, check the publishing status, Google’s requirements for restricted scopes and test user access. Obtain fresh consent after changing the publishing status. The absence of an expiration time in Google’s response does not establish the app’s status.
 
-Откройте туннель с машины с браузером. Замените имя хоста.
+Open a tunnel from the machine running your browser. Replace the hostname in the command.
 
 ```bash
 ssh -tt -o ExitOnForwardFailure=yes -L 127.0.0.1:53682:127.0.0.1:53682 operator@backup.example.org 'sudo /usr/local/bin/grd authorize'
 ```
 
-Откройте показанную ссылку на той же машине. Не сохраняйте вывод сессии. Программа использует PKCE, проверяет state, тестирует обновление доступа, email и папки. При повторном согласии дополнительно читает конфигурацию Restic. Затем выполняет запись с CAS и сравнивает прочитанные данные. При конфликте версий разберите изменения до повтора.
+Open the displayed link on the same machine. Do not save the session output. The program uses PKCE, validates state, tests token refresh and checks the email address and folders. When you renew consent, it also reads the Restic configuration. It then writes the data using CAS and reads it back for comparison. If versions conflict, review the changes before retrying.
 
-После подтверждения доступа вернитесь к [первому запуску](deployment.md).
+Once you have confirmed access, return to the [first run](deployment.md).
 
-## Границы доступа
+## Access boundaries
 
-Python сверяет email аккаунта, ID, названия и вложенность трёх папок. Папки должны быть приватными и доступными для записи. Go-транспорт повторно проверяет папку репозитория и её родителя.
+The Python code checks the account email address and the IDs, names and hierarchy of the three folders. The folders must be private and writable. The Go transport rechecks the repository folder and its parent.
 
-Ограничения транспорта действуют внутри клиента. Полный OAuth scope позволяет другим клиентам с теми же полномочиями менять и удалять данные. Используйте выделенный аккаунт и независимую защищённую копию, если требуется защита от удаления владельцем.
+The transport enforces its restrictions within the client. The full OAuth scope allows other clients with the same permissions to modify and delete data. If you need protection against deletion by the owner, use a dedicated account and keep an independent, protected copy.
 
-Пароль Restic нужен для чтения снимков. Ключ age нужен для конфигурации. Восстановление OAuth не заменяет ни один из этих ключей. До включения расписания проверьте [процедуру восстановления](recovery.md).
+You need the Restic password to read snapshots and the age key to decrypt the configuration. Restoring OAuth access cannot replace either credential. Test the [recovery procedure](recovery.md) before enabling scheduled backups.

@@ -1,33 +1,35 @@
-# Мониторинг
+# Monitoring
 
-## Демонстрационный стенд
+**English** · [Русский](monitoring.ru.md)
 
-Выполните `make monitoring`. Grafana доступна на [localhost:3000](http://127.0.0.1:3000), Prometheus на [localhost:9090](http://127.0.0.1:9090). Локальный генератор подаёт синтетические данные. Остановите стенд командой `docker compose down --volumes`.
+## Demo environment
 
-## Подключение службы
+Run `make monitoring`. Grafana is available at [localhost:3000](http://127.0.0.1:3000) and Prometheus at [localhost:9090](http://127.0.0.1:9090). A local generator supplies synthetic data. Stop the demo with `docker compose down --volumes`.
 
-Для мониторинга подключите каталог с файлом `grd.prom` к textfile collector Node Exporter. Импортируйте правила и dashboard из monitoring, задайте UID источника Prometheus `grd`. Установите период сбора 5 минут или чаще. Настройте маршруты Alertmanager в своей инсталляции. Установите периодическую проверку `grd check` и независимые учения восстановления. Просроченный файл метрик обнаруживается через node_textfile_mtime_seconds.
+## Connecting the service
 
-## Что измеряется
+Configure the Node Exporter textfile collector to read the directory containing `grd.prom`. Import the rules and dashboard from `monitoring` and set the Prometheus data source UID to `grd`. Set the scrape interval to five minutes or less. Configure Alertmanager routes in your deployment. Schedule regular `grd check` runs and independent recovery drills. Use `node_textfile_mtime_seconds` to detect a stale metrics file.
 
-| Метрика | Значение |
+## Metrics
+
+| Metric | Meaning |
 |---|---|
-| `grd_last_verified_timestamp_seconds` | Время исходного манифеста последнего подтверждённого набора |
-| `grd_verified_bytes` | Размер его архива до шифрования |
-| `grd_pending` | Локальные наборы, для которых ещё нет квитанций |
-| `grd_access_success` | Результат проверки Vault, Drive и ключа Restic |
-| `grd_capture_success`, `grd_sync_success` | Результат последнего запуска соответствующего этапа |
-| `grd_headroom_bytes`, `grd_reserve_bytes` | Прогноз свободного места после создания копии и заданный резерв |
-| `grd_probe_success` | Доступность локальных каталогов при сборе метрик |
+| `grd_last_verified_timestamp_seconds` | Timestamp of the original manifest for the latest verified set |
+| `grd_verified_bytes` | Size of that set’s archive before encryption |
+| `grd_pending` | Number of local sets without receipts |
+| `grd_access_success` | Result of checking Vault, Drive, and the Restic key |
+| `grd_capture_success`, `grd_sync_success` | Result of the latest run of each stage |
+| `grd_headroom_bytes`, `grd_reserve_bytes` | Estimated free space after backup and the configured reserve |
+| `grd_probe_success` | Availability of local directories during metrics collection |
 
-Пустой успешный запуск синхронизации не меняет возраст данных. Для оценки свежести используйте `time() - grd_last_verified_timestamp_seconds`. Подберите порог `BackupStale` под собственный интервал захвата и допустимую задержку передачи.
+A successful sync with an empty queue leaves the age of the data unchanged. Use `time() - grd_last_verified_timestamp_seconds` to measure freshness. Set the `BackupStale` threshold to account for your capture interval and the transfer delay you can tolerate.
 
-## Диагностика
+## Troubleshooting
 
-| Симптом | Действия |
+| Symptom | What to do |
 |---|---|
-| Остался `.partial` | Прочитайте `journalctl -u grd-capture.service`. Проверьте отсутствие работающего GitLab backup. Сохраните незавершённый набор для разбора отдельно. Проверьте целостность исходного tar. |
-| Drive вернул 403 | Разделите отказ выдачи согласия, квоту API, ошибку аккаунта и недоступность папки. Проверьте приложение и роль читателя. При отзыве доступа выполните authorize. |
-| Обрыв после загрузки | Сохраните каталог intents. Повторите sync. Если снимков с одним тегом несколько, остановите расписание и сверьте данные вручную. |
-| Нет свежей проверенной копии | Проверьте возраст исходного манифеста и очередь. Нулевой код пустого запуска не обновляет дату подтверждённой копии. |
-| Заблокирован репозиторий | Проверьте все процессы и активных писателей. Не удаляйте блокировки автоматически. |
+| A `.partial` directory remains | Read `journalctl -u grd-capture.service`. Check that no GitLab backup is running. Keep the unfinished set separate for investigation. Verify the integrity of the original tar archive. |
+| Drive returned 403 | Determine whether the cause is denied consent, an API quota, an account error, or an inaccessible folder. Check the application and the reader role. If access was revoked, run `authorize`. |
+| The operation stopped after upload | Preserve the `intents` directory. Run `sync` again. If several snapshots share a tag, pause the schedule and check the data manually. |
+| No recent verified backup | Check the age of the original manifest and inspect the queue. A zero exit code from a run with an empty queue leaves the verified backup timestamp unchanged. |
+| The repository is locked | Check all processes and active writers. Do not remove locks automatically. |

@@ -1,8 +1,10 @@
-# Архитектура
+# Architecture
 
-GitLab Restic Drive связывает нативное резервное копирование GitLab с хранилищем Restic в Google Drive. Python управляет заданиями, Restic отвечает за формат снимков, шифрование и дедупликацию, Go реализует доступ к Drive API v3. Внешний HTTP-сервер для приёма резервных копий не требуется.
+**English** · [Русский](architecture.ru.md)
 
-## Путь одного снимка
+GitLab Restic Drive connects GitLab’s native backup tool to a Restic repository in Google Drive. Python manages jobs, Restic handles the snapshot format, encryption, and deduplication, and Go provides access to the Drive API v3. You do not need an external HTTP server to receive backups.
+
+## How a snapshot moves through the system
 
 ```mermaid
 sequenceDiagram
@@ -14,44 +16,44 @@ sequenceDiagram
     participant D as Google Drive
     C->>G: gitlab-backup create
     G-->>C: tar
-    C->>C: Проверка структуры и SHA-256
-    C->>V: Вход по mTLS и чтение KV v2
-    V-->>C: Данные OAuth и пароль Restic
-    C->>C: Обновление токена и проверка папок
-    C->>R: Поиск снимка по тегу
-    opt Новый набор
+    C->>C: Check structure and SHA-256
+    C->>V: Log in with mTLS and read KV v2
+    V-->>C: OAuth credentials and Restic password
+    C->>C: Refresh token and check folders
+    C->>R: Look up snapshot by tag
+    opt New backup set
         C->>R: backup
-        R->>T: Зашифрованные объекты
-        T->>D: Возобновляемая загрузка
+        R->>T: Encrypted objects
+        T->>D: Resumable upload
     end
-    C->>R: dump для каждого файла
-    R->>T: Чтение объектов
-    T->>D: GET с поддержкой Range
-    D-->>T: Данные
-    T-->>R: Зашифрованные блоки
-    R-->>C: Расшифрованный поток
-    C->>C: Сравнение хешей и запись квитанции
+    C->>R: Run dump for each file
+    R->>T: Read objects
+    T->>D: GET with Range support
+    D-->>T: Data
+    T-->>R: Encrypted blocks
+    R-->>C: Decrypted stream
+    C->>C: Compare hashes and write receipt
 ```
 
-## Границы хранения
+## Where data is stored
 
-| Данные | Где находятся | Как используются |
+| Data | Location | Use |
 |---|---|---|
-| Нативный архив и список исключений | Локальный каталог и снимок Restic в Drive | Восстановление данных GitLab и проверка охвата |
-| Конфигурация GitLab | Локальный файл `config.tar.age` | Восстанавливается отдельно с закрытым ключом age |
-| Манифест `SHA256SUMS` | Каталог набора | Контроль целостности трёх локальных файлов |
-| Квитанция `*.verified` | Каталог состояния | Связывает ID снимка, источник, назначение и хеши |
-| Пароль Restic и данные Google OAuth | Vault KV v2 | Доступ службы по клиентскому сертификату |
+| Native archive and exclusion list | Local directory and Restic snapshot in Drive | Restore GitLab data and check backup coverage |
+| GitLab configuration | Local `config.tar.age` file | Restore separately with the age private key |
+| `SHA256SUMS` manifest | Backup set directory | Verify the integrity of all three local files |
+| `*.verified` receipt | State directory | Link the snapshot ID, source, destination, and hashes |
+| Restic password and Google OAuth credentials | Vault KV v2 | The service authenticates with a client certificate |
 
-**Для восстановления после потери узла** сохраните за пределами узла зашифрованную конфигурацию, манифесты и квитанции. Настройте независимый доступ к Vault и закрытому ключу age. Встроенный транспорт передаёт в Drive только архив и список исключений.
+**To recover after losing the host**, keep copies of the encrypted configuration, manifests, and receipts off the host. Make sure you can access Vault and the age private key independently of that host. The built-in transport sends only the archive and exclusion list to Drive.
 
-## Состояние и повторные запуски
+## State and repeated runs
 
-- `capture` собирает данные во временном каталоге и публикует готовый набор переименованием. Имя объединяет дату и источник. Повтор в тот же день проверяет уже готовый набор.
-- `sync` ищет снимок с тегом `gitlab-<идентификатор набора>`. Если удалённая запись завершилась раньше локальной квитанции, найденный снимок проходит проверку заново. При нескольких совпадениях служба останавливает операцию.
-- После совпадения обоих хешей служба атомарно создаёт квитанцию. При следующих запусках она сверяет источник, назначение и хеш манифеста. Повторную проверку уже сохранённых данных выполняют через [контрольное восстановление](recovery.md).
-- Одна локальная блокировка сериализует операции с репозиторием. Используйте один активный узел записи на репозиторий. Vault HA обеспечивает доступность секретов и не координирует несколько писателей.
+- `capture` collects data in a temporary directory and renames it to publish the completed set. The name combines the date and source. A second run on the same day checks the existing set.
+- `sync` looks for a snapshot tagged `gitlab-<set-id>`. If the remote write finished before the service could write the local receipt, the service verifies the snapshot again. If several snapshots match, the service stops the operation.
+- Once both hashes match, the service creates the receipt atomically. On subsequent runs, it checks the source, destination, and manifest hash. To verify stored data again, perform a [test restore](recovery.md).
+- A single local lock serializes repository operations. Use one active writer host per repository. Vault HA keeps secrets available but does not coordinate multiple writers.
 
-## Локальная ротация
+## Local retention
 
-Параметр `keep` задаёт число последних подтверждённых наборов, минимум три. Перед удалением более ранних наборов служба сверяет их содержимое с квитанциями. Очередь без квитанций сохраняется. Удалённая ротация в этот интерфейс не входит.
+The `keep` setting specifies how many of the latest verified sets to retain, with a minimum of three. Before deleting older sets, the service checks their contents against their receipts. Sets without receipts stay in the queue. This interface does not manage remote retention.
