@@ -27,7 +27,7 @@ sudo systemctl enable --now grd-capture.timer grd-sync.timer grd-metrics.timer
 systemctl list-timers 'grd-*'
 ```
 
-The capture process runs `gitlab-backup create`. The verification profile expects a local PostgreSQL database and local repositories. Adapt the profile before using it with an external database. CI artifacts are included by default. Check [what GitLab backs up](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/) for your GitLab version, registry, object storage and external services.
+The capture process runs `gitlab-backup create`. The verification profile expects a local PostgreSQL database and repository data in the backup archive. Adapt the profile before using it with an external database. CI artifacts are included by default. Check [what GitLab backs up](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/) for your GitLab version, registry, object storage and external services.
 
 Each `YYYYMMDD_source` directory contains a native GitLab tar archive, a JSON file named `upstream-excluded`, the encrypted configuration `config.tar.age` and `SHA256SUMS`. If you supply existing archives, disable the capture timer and move directories in the same format into storage atomically. The files must be named `YYYYMMDD_source_gitlab_backup.tar`, `upstream-excluded` and `config.tar.age`. The manifest must contain exactly three lines in standard sha256sum format. Use relative filenames without a directory prefix.
 

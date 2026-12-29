@@ -22,7 +22,7 @@ Configure the Node Exporter textfile collector to read the directory containing 
 | `grd_headroom_bytes`, `grd_reserve_bytes` | Estimated free space after backup and the configured reserve |
 | `grd_probe_success` | Availability of local directories during metrics collection |
 
-A successful sync with an empty queue leaves the age of the data unchanged. Use `time() - grd_last_verified_timestamp_seconds` to measure freshness. Set the `BackupStale` threshold to account for your capture interval and the transfer delay you can tolerate.
+When a sync finds an empty queue, the last verified timestamp stays the same and the age of the data keeps increasing. Use `time() - grd_last_verified_timestamp_seconds` to measure freshness. Set the `BackupStale` threshold to account for your capture interval and the transfer delay you can tolerate.
 
 ## Troubleshooting
 

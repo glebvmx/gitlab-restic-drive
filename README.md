@@ -27,7 +27,7 @@ flowchart LR
 1. **Prepare the archive.** The service runs `gitlab-backup create`, checks the archive components and writes a manifest. It can also accept a [prepared backup set](docs/deployment.md).
 2. **Upload to Drive.** Restic stores the archive and the exclusions list in an encrypted repository. The transport preallocates Drive file IDs and resumes interrupted uploads from the last confirmed offset. No rclone installation is required.
 3. **Verify both files.** The service streams both files from the snapshot with `restic dump` and compares their SHA-256 digests against the manifest. It writes a receipt only when both match. If the process stops before that, the next run looks up the snapshot by tag.
-4. **Monitor backup freshness.** Prometheus reports the age of the source data in the last verified backup, the queue depth and operation results. A sync with an empty queue leaves the age unchanged.
+4. **Monitor backup freshness.** Prometheus reports the age of the source data in the last verified backup, the queue depth and operation results. An empty sync leaves the backup timestamp unchanged, so the reported age keeps increasing.
 
 > **For a full GitLab restore**, keep the encrypted configuration (`config.tar.age`), manifest, receipt and access to the decryption keys separately. The service keeps these files locally. See the [recovery guide](docs/recovery.md).
 
