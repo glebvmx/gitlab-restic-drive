@@ -1,17 +1,19 @@
-# История изменений
+# Changelog
+
+**English** · [Русский](CHANGELOG.ru.md)
 
 ## v1.0.1
 
-- Исправлено зависание параллельных загрузок Restic. Блокировка относится к конкретному объекту Drive, а окно HTTP/2 рассчитано на пять одновременных потоков.
-- Установщик и демо используют бинарник Linux amd64 из релиза после проверки SHA-256.
+- Fixed a hang during parallel Restic uploads. Locking is now per Drive object, and the HTTP/2 window accommodates five concurrent streams.
+- The installer and demo verify the SHA-256 digest of the Linux amd64 release binary before using it.
 
 ## v1.0.0
 
-Первый публичный выпуск.
+First public release.
 
-- Транспорт Go для Restic через стандартные потоки, чтение диапазонов, контроль неоднозначных записей и продолжение прерванной загрузки.
-- Автономный стенд с имитатором Drive, настоящим Restic и проверкой восстановленного архива.
-- Службы systemd для локальной копии GitLab, синхронизации и метрик.
-- Подключение Google OAuth Desktop через Vault HA с mTLS.
-- Семь правил Prometheus и дашборд Grafana.
-- Схема взаимодействия компонентов и проверка восстановления.
+- Go transport for Restic over standard I/O with range reads, reconciliation of uncertain writes and resumable uploads.
+- Offline demo with a Drive simulator, real Restic and verification of the restored archive.
+- systemd services for local GitLab backups, synchronization and metrics.
+- Google OAuth Desktop integration through Vault HA with mTLS.
+- Seven Prometheus rules and a Grafana dashboard.
+- Component interaction diagram and recovery checks.

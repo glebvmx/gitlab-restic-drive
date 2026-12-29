@@ -1,20 +1,22 @@
-# Установка и эксплуатация
+# Installation and operation
 
-## Перед первым запуском
+**English** · [Русский](deployment.ru.md)
 
-Для запуска службы нужны Linux amd64 с systemd, GitLab в Docker, Python 3.11+, Restic 0.18, age, GNU tar, Docker CLI, Vault HA и проект Google Cloud. Начните с тестового GitLab и выделенного пустого каталога Drive. Один процесс обслуживает один репозиторий.
+## Before the first run
 
-1. Проверьте, что на хосте есть прямой доступ к bind mount каталога `/var/opt/gitlab/backups` контейнера. Проверьте также каталог конфигурации GitLab. Отключите параллельные задачи, создающие архивы с тем же именем.
-2. Создайте отдельный каталог локального хранилища, например `install -d -m 700 /srv/gitlab-dr`. Для отдельного тома добавьте `RequiresMountsFor=` в drop-in systemd с путями хранилища, staging и конфигурации. Проверьте фактические точки монтирования. Не запускайте захват на заполненном корневом разделе.
-3. Сгенерируйте ключ age на отдельной машине восстановления. В конфигурацию сервера попадёт только публичный получатель. Закрытый ключ должен быть доступен через независимую процедуру восстановления. Заранее проверьте расшифровку.
-4. Скачайте `restic-drive-linux-amd64` и `SHA256SUMS` из релиза с тем же тегом, что и проверенные исходники. Из корня клона выполните `./deploy/verify-artifact dist/v1.0.1`, затем `sudo ./deploy/install.sh dist/v1.0.1`. Установщик повторно сверит SHA-256 и установит бинарник, код и юниты. Заполните `/etc/gitlab-restic-drive/config.toml`. Существующий конфиг при обновлении сохраняется. Код захвата работает с правами root, доступ к Docker эквивалентен административному.
-5. Таймеры и имена наборов используют системный часовой пояс. Указывайте короткое постоянное имя источника из букв ASCII, цифр, дефиса и подчёркивания.
+The service requires Linux amd64 with systemd, GitLab running in Docker, Python 3.11+, Restic 0.18, age, GNU tar, the Docker CLI, Vault HA and a Google Cloud project. Start with a test GitLab instance and a dedicated empty Drive folder. Each process handles one repository.
 
-## Настройка доступа
+1. Verify that the host has direct access to the bind mount for the container’s `/var/opt/gitlab/backups` directory. Check the GitLab configuration directory as well. Disable any concurrent jobs that create archives with the same name.
+2. Create a dedicated local storage directory, for example with `install -d -m 700 /srv/gitlab-dr`. If you use a separate volume, add `RequiresMountsFor=` to a systemd drop-in and specify the storage, staging and configuration paths. Verify the actual mount points. Do not run a capture on a full root partition.
+3. Generate an age key on a separate recovery machine. Only the public recipient goes into the server configuration. Make sure you can retrieve the private key through an independent recovery procedure. Test decryption in advance.
+4. Download `restic-drive-linux-amd64` and `SHA256SUMS` from the release whose tag matches the source code you reviewed. From the root of the clone, run `./deploy/verify-artifact dist/v1.0.1`, then `sudo ./deploy/install.sh dist/v1.0.1`. The installer verifies the SHA-256 checksum again and installs the binary, code and systemd units. Fill in `/etc/gitlab-restic-drive/config.toml`. Upgrades preserve the existing configuration. The capture code runs as root. Docker access grants the equivalent of administrative privileges.
+5. Timers and backup set names use the system time zone. Choose a short, stable source name containing only ASCII letters, digits, hyphens and underscores.
 
-Выполните [настройку Vault HA и Google OAuth](security.md). Для пустого репозитория один раз выполните `sudo grd init`. Если репозиторий уже существует, переходите к проверке.
+## Access setup
 
-## Первый цикл
+[Configure Vault HA and Google OAuth](security.md). For an empty repository, run `sudo grd init` once. If the repository already exists, proceed to the check.
+
+## First backup cycle
 
 ```bash
 sudo grd check
@@ -25,15 +27,15 @@ sudo systemctl enable --now grd-capture.timer grd-sync.timer grd-metrics.timer
 systemctl list-timers 'grd-*'
 ```
 
-Захват вызывает `gitlab-backup create`. Профиль проверки ожидает локальную базу PostgreSQL и репозитории. Не используйте профиль для внешней базы без адаптации. CI-артефакты включены по умолчанию. Проверьте [охват бэкапа GitLab](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/) для registry, объектного хранилища, внешних сервисов и своей версии GitLab.
+The capture process runs `gitlab-backup create`. The verification profile expects a local PostgreSQL database and repository data in the backup archive. Adapt the profile before using it with an external database. CI artifacts are included by default. Check [what GitLab backs up](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/) for your GitLab version, registry, object storage and external services.
 
-Каталог вида `YYYYMMDD_source` содержит нативный tar, файл `upstream-excluded` с JSON, зашифрованную конфигурацию `config.tar.age` и `SHA256SUMS`. В режиме готовых архивов выключите таймер захвата и атомарно помещайте в хранилище каталоги того же формата. Имена файлов должны быть `YYYYMMDD_source_gitlab_backup.tar`, `upstream-excluded` и `config.tar.age`. В манифесте нужны ровно три строки стандартного sha256sum. Имена в нём относительные, без префикса каталога.
+Each `YYYYMMDD_source` directory contains a native GitLab tar archive, a JSON file named `upstream-excluded`, the encrypted configuration `config.tar.age` and `SHA256SUMS`. If you supply existing archives, disable the capture timer and move directories in the same format into storage atomically. The files must be named `YYYYMMDD_source_gitlab_backup.tar`, `upstream-excluded` and `config.tar.age`. The manifest must contain exactly three lines in standard sha256sum format. Use relative filenames without a directory prefix.
 
-**Отдельно реплицируйте** зашифрованную конфигурацию и манифесты из каталогов наборов, а также квитанции из каталога `state` в защищённое независимое хранилище. Уже при появлении четвёртого проверенного набора ротация может удалить нужную версию конфигурации. До настройки репликации увеличьте `keep`. Не полагайтесь на один диск при потере площадки.
+**Replicate the encrypted configuration and manifests** from the backup set directories **and the receipts** from the `state` directory to independent, protected storage. Rotation can delete a configuration version you need as soon as the fourth verified set becomes available. Increase `keep` until replication is in place. Do not rely on a single disk to recover from the loss of a site.
 
-### Настройка расписания
+### Schedule setup
 
-Примеры таймеров используют локальное время сервера. Изменить календарь можно через `sudo systemctl edit grd-capture.timer`. Чтобы заменить прежнее расписание, сначала сбросьте список директив.
+The example timers use the server’s local time. To change the schedule, run `sudo systemctl edit grd-capture.timer`. Clear the list of directives first to replace the previous schedule.
 
 ```ini
 [Timer]
@@ -41,4 +43,4 @@ OnCalendar=
 OnCalendar=*-*-* 03:00:00
 ```
 
-Сверьте выражение командой `systemd-analyze calendar '*-*-* 03:00:00'` и перезапустите изменённый таймер. Подключите [мониторинг](monitoring.md) и проведите [контрольное восстановление](recovery.md).
+Check the expression with `systemd-analyze calendar '*-*-* 03:00:00'` and restart the timer you changed. Set up [monitoring](monitoring.md) and run a [recovery drill](recovery.md).

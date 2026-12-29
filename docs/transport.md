@@ -1,50 +1,52 @@
-# Транспорт Restic для Google Drive
+# Restic transport for Google Drive
 
-## Как Restic запускает Go
+**English** · [Русский](transport.ru.md)
 
-У Restic есть точка расширения для запуска дочернего процесса, который обслуживает REST-протокол поверх HTTP/2. В конфигурации используются параметры семейства `rclone`. Исполняемым файлом служит собранный из этого репозитория `restic-drive`. Устанавливать rclone не нужно.
+## How Restic starts the Go process
 
-| Настройка Restic | Значение |
+Restic can start a child process that serves the REST protocol over HTTP/2. The configuration uses the `rclone` family of options. The executable is `restic-drive`, built from this repository. You do not need to install rclone.
+
+| Restic setting | Value |
 |---|---|
-| Репозиторий | `rclone:gdrive:restic` |
+| Repository | `rclone:gdrive:restic` |
 | `rclone.program` | `restic-drive` |
 | `rclone.args` | `serve` |
 | `rclone.connections` | `5` |
 
-Restic вызывает `restic-drive serve gdrive:restic`. Вход и выход процесса заняты двоичным протоколом. Транспорт проверяет родительскую папку и ID репозитория. Он сопоставляет имена Restic с объектами Drive. Для пакетов данных используется подкаталог по первым двум символам имени.
+Restic runs `restic-drive serve gdrive:restic`. The binary protocol uses the process’s standard input and output. The transport checks the parent folder and repository ID. It maps Restic names to Drive objects. For data packs, it uses a subdirectory named after the first two characters of the pack name.
 
-Сервер обслуживает до пяти потоков HTTP/2. Окно приёма составляет 1 МиБ на поток и 5 МиБ на соединение. Запись и удаление сериализуются для одной пары «папка и имя объекта». При отмене запроса ожидающая операция освобождает ссылку на блокировку. Формат репозитория, идентификаторы объектов и записи о незавершённых загрузках совместимы с v1.0.0.
+The server handles up to five HTTP/2 streams. The receive window is 1 MiB per stream and 5 MiB per connection. The transport serializes writes and deletions for each combination of folder and object name. If a request is canceled, the waiting operation releases its reference to the lock. The repository format, object IDs, and records of unfinished uploads remain compatible with v1.0.0.
 
-## Что происходит при неполном ответе
+## How the transport handles a partial response
 
 ```mermaid
 sequenceDiagram
-    participant T as Транспорт
+    participant T as Transport
     participant D as Drive API
     T->>D: files.generateIds
-    D-->>T: ID будущего файла
-    T->>T: Сохранить ID перед записью
-    T->>D: Создать сессию загрузки
-    T->>D: Передать диапазон
-    D-->>T: HTTP 503 после частичного приёма
-    T->>D: Запросить состояние сессии
-    D-->>T: HTTP 308 и принятый диапазон
-    T->>D: Продолжить с первого неподтверждённого байта
+    D-->>T: ID for the new file
+    T->>T: Save ID before writing
+    T->>D: Create upload session
+    T->>D: Send byte range
+    D-->>T: HTTP 503 after receiving part of the range
+    T->>D: Query session status
+    D-->>T: HTTP 308 and received range
+    T->>D: Resume at the first unacknowledged byte
     D-->>T: HTTP 200
-    T->>D: Получить метаданные по ID
-    T->>T: Сверить папку, размер и SHA-256
+    T->>D: Fetch metadata by ID
+    T->>T: Check folder, size, and SHA-256
 ```
 
-Клиент отправляет части до 8 МиБ. В пределах активной сессии он запрашивает смещение перед повтором. При временной ошибке число попыток ограничено, интервал растёт экспоненциально.
+The client sends chunks of up to 8 MiB. During an active session, it queries the offset before retrying. For temporary errors, the client limits the number of retries and uses exponential backoff.
 
-На диск попадает ID будущего объекта. URL сессии остаётся в памяти. После перезапуска клиент проверяет, появился ли объект с сохранённым ID. Если загрузка прервалась до создания файла, передача этого объекта может начаться заново. Конфликт имени, размера или хеша останавливает запись.
+The client saves the new object ID to disk. The session URL stays in memory. After a restart, the client checks whether an object with the saved ID exists. If the upload stopped before Drive created the file, the client may restart that object’s upload from the beginning. A mismatch in the name, size, or hash stops the write.
 
-## Чтение и удаление
+## Reading and deleting objects
 
-При чтении поддерживаются HTTP Range и упреждающая загрузка пакетов для проверки снимка. В памяти кешируются зашифрованные пакеты до 32 МиБ каждый, суммарно до 96 МиБ на процесс. При завершении команды кеш исчезает.
+The transport supports HTTP Range requests and prefetches packs for snapshot verification. It caches encrypted packs in memory, up to 32 MiB per pack and 96 MiB in total per process. The cache disappears when the command exits.
 
-Клиент разрешает DELETE только для блокировок Restic. Не запускайте через него `forget`, `prune` и другие операции, требующие удаления данных. Влияние разрешений Google OAuth описано в [модели доступа](security.md).
+The client allows DELETE only for Restic locks. Do not use it to run `forget`, `prune`, or other operations that require deleting data. The [access model](security.md) explains how Google OAuth permissions affect access.
 
-## Как проверить поведение
+## How to test the transport
 
-`make chaos` имитирует прерванную запись и повтор после потери квитанции. Стенд проверяет смещение, число объектов, дедупликацию, чтение данных и отклонение подмены. Отдельные тесты Go в `make test` проверяют чтение диапазонов, неверный хеш и запрет удаления данных.
+`make chaos` simulates an interrupted write and a retry after a lost receipt. The test environment checks the offset, object count, deduplication, data reads, and rejection of tampered data. Separate Go tests in `make test` cover range reads, an incorrect hash, and the ban on deleting data.
