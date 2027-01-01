@@ -1,6 +1,5 @@
 # Changelog
 
-**English** · [Русский](CHANGELOG.ru.md)
 
 ## v1.0.1
 

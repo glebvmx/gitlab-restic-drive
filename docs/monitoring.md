@@ -1,6 +1,5 @@
 # Monitoring
 
-**English** · [Русский](monitoring.ru.md)
 
 ## Demo environment
 

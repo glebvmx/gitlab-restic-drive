@@ -1,6 +1,5 @@
 # Restic transport for Google Drive
 
-**English** · [Русский](transport.ru.md)
 
 ## How Restic starts the Go process
 

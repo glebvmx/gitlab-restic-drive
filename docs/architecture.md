@@ -1,6 +1,5 @@
 # Architecture
 
-**English** · [Русский](architecture.ru.md)
 
 GitLab Restic Drive connects GitLab’s native backup tool to a Restic repository in Google Drive. Python manages jobs, Restic handles the snapshot format, encryption, and deduplication, and Go provides access to the Drive API v3. You do not need an external HTTP server to receive backups.
 

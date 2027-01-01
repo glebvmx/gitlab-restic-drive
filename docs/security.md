@@ -1,6 +1,5 @@
 # OAuth 2.0 and Vault HA
 
-**English** · [Русский](security.ru.md)
 
 ## Vault HA
 
