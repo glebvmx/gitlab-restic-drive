@@ -1,6 +1,5 @@
 # Installation and operation
 
-**English** · [Русский](deployment.ru.md)
 
 ## Before the first run
 

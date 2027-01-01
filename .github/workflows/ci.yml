@@ -16,15 +16,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Проверка истории на секреты
+      - name: Check commit history for secrets
         run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner
-      - name: ShellCheck и Docker Compose
+      - name: ShellCheck and Docker Compose
         run: |
           shellcheck deploy/grd deploy/install.sh deploy/verify-artifact
           docker compose config -q
-      - name: Тесты Go, Python и правил Prometheus
+      - name: Test Go, Python and Prometheus rules
         run: make test
-      - name: Восстановление опубликованным бинарником
+      - name: Restore with the published binary
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -37,7 +37,7 @@ jobs:
         with:
           go-version: stable
           cache-dependency-path: transport/go.sum
-      - name: Зависимости и известные уязвимости
+      - name: Check dependencies and known vulnerabilities
         working-directory: transport
         run: |
           go mod verify

@@ -1,6 +1,5 @@
 # GitLab Restic Drive
 
-**English** · [Русский](README.ru.md)
 
 [![CI](https://github.com/glebvmx/gitlab-restic-drive/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/glebvmx/gitlab-restic-drive/actions/workflows/ci.yml)
 [![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
@@ -52,10 +51,10 @@ The demo runs Restic and the Go transport against a local Drive API simulator. I
 
 The demo then removes the local marker for the first operation and repeats it. It checks the snapshot count, object uniqueness, storage growth and the result of `restic check --read-data`. It also compares the restored file byte for byte with the original.
 
-The final line reports two snapshots, one HTTP 503, one resumed upload and zero duplicates. The demo prints it in Russian.
+The final line reports two snapshots, one HTTP 503, one resumed upload and zero duplicates. The example below translates the original output into English.
 
 ```text
-OK | снимков 2 | ошибок 503 1 | возобновлений 1 | дубликатов 0
+OK | snapshots 2 | HTTP 503 errors 1 | resumptions 1 | duplicates 0
 ```
 
 | Command | What it does |

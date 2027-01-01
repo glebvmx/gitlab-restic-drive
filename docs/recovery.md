@@ -1,6 +1,5 @@
 # GitLab recovery
 
-**English** · [Русский](recovery.ru.md)
 
 The `grd check` command verifies the repository structure. Run `grd restore` to verify the archive contents. Complete the application checks in an isolated environment.
 
